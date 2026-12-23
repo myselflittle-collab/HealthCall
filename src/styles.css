@@ -552,3 +552,24 @@ section[id], h2 { scroll-margin-top: 96px; }
 .gsap .story img, .gsap .doc .portrait { -webkit-mask: none; mask: none; }
 .avail { grid-column: 1 / -1; margin: 0; }
 .doc { grid-template-rows: auto auto 1fr auto; }
+/* round 2: no doctor shown before the visitor picks one */
+.booking { position: relative; }
+.bk-empty { position: absolute; inset: 0; z-index: 4; border-radius: inherit; background: rgba(250, 247, 240, .9); backdrop-filter: blur(6px); display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 24px; transition: opacity 250ms ease, visibility 250ms; }
+.bk-empty svg { color: var(--teal); }
+.bk-empty b { font-family: var(--serif, Georgia); font-size: 22px; color: var(--ink); }
+.bk-empty span { font-size: 15px; color: #5a6b68; max-width: 420px; }
+.booking.picked .bk-empty { opacity: 0; visibility: hidden; pointer-events: none; }
+.booking.unpicked .summary, .booking.unpicked .steps-pane { filter: blur(2px); opacity: .5; }
+.booking .summary, .booking .steps-pane { transition: filter 250ms, opacity 250ms; }
+/* round 2: wider, calmer consultation copy (5/7) */
+@media (min-width: 1100px) {
+  .video-in { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .video-art { aspect-ratio: auto; min-width: 0; min-height: 520px; }
+  .video-copy { padding: 56px 48px 56px 0; max-width: 440px; }
+  .video-copy h2 { font-size: 52px; line-height: 1.05; max-width: 390px; }
+  .video-copy p, .video-copy li { font-size: 16px; line-height: 1.65; }
+  .video-copy .btn { min-width: 220px; min-height: 48px; justify-content: center; }
+}
+#specialties h2 { font-size: 48px; max-width: 650px; text-wrap: balance; }
+.foot p, .foot small, .fnote, .flegal { font-size: max(13px, 1em); }
+.foot .fcol p, .foot address { font-size: 14px; color: rgba(236, 246, 242, .82); }

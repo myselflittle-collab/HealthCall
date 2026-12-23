@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Calendar, Check, ChevronDown, Clock, IndianRupee, Lock, MapPin, Phone, Search, ShieldCheck, Stethoscope, Video, Bell, CalendarPlus, ListChecks } from 'lucide-react'
+import { ArrowRight, Calendar, CalendarDays, Check, ChevronDown, Clock, IndianRupee, Lock, MapPin, Phone, Search, ShieldCheck, Stethoscope, Video, Bell, CalendarPlus, ListChecks } from 'lucide-react'
 import { art, DAYS, DOCTORS, FAQ, SPECIALTIES } from './data.js'
 import { scrollToEl } from './motion.js'
 import { initScenes } from './fx/scenes.js'
@@ -194,7 +194,7 @@ export default function App() {
                     <p className="avail"><b>Next available:</b> Today · {d.slots[0]} · {d.modes[0] === 'Video' ? 'Video consult' : 'Clinic visit'}</p>
                     <div className="mini-slots"><small>More slots · demo</small><div>{d.slots.slice(0, 3).map((s) => <span key={s}>{s}</span>)}</div></div>
                     <button className={'btn ' + (d.id === docId && picked ? '' : 'ghost') + ' wide'} onClick={() => chooseDoctor(d.id)} aria-pressed={d.id === docId && picked}>
-                      {d.id === docId && picked ? <><Check size={17} /> Selected</> : d.id === docId ? 'Choose this doctor' : can ? 'View availability' : `View availability (${d.modes.join(' only')})`}
+                      {d.id === docId && picked ? <><Check size={17} /> Selected</> : can ? 'Choose this doctor' : `Choose this doctor (${d.modes.join(' only')})`}
                     </button>
                   </article>
                 )
@@ -203,7 +203,8 @@ export default function App() {
           )}
 
           {/* booking workspace */}
-          <div className="booking" ref={panelRef}>
+          <div className={'booking' + (picked ? ' picked' : ' unpicked')} ref={panelRef}>
+            <div className="bk-empty" aria-hidden={picked}><CalendarDays size={48} strokeWidth={1.4} /><b>Choose a doctor to see available appointments.</b><span>Pick “Choose this doctor” on any card above — times, fees and the booking steps appear here.</span></div>
             <aside className="summary">
               <img src={doc.img} alt="" />
               <h3 tabIndex={-1}>Book your appointment</h3>
@@ -276,7 +277,7 @@ export default function App() {
       <section id="video" className="video">
         <div className="wrap video-in">
           <div className="video-copy">
-            <h2>Care that comes to you.</h2>
+            <h2>Care that comes<br />to you.</h2>
             <p>Speak to a doctor from the comfort of your home. Choose an available appointment and join your consultation online.</p>
             <ul>{['Choose a convenient time.', 'Join from a phone or computer.', 'Access visit information in one place.'].map((t) => <li key={t}><Check size={18} />{t}</li>)}</ul>
             <button className="btn light" onClick={() => { setMode('Video'); setSpec('all'); goDoctors() }}>Find a video consultation <ArrowRight size={17} className="arr" /></button>
