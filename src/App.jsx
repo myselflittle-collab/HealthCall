@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Calendar, Check, ChevronDown, Clock, IndianRupee, Lock, MapPin, Phone, Search, ShieldCheck, Stethoscope, Video, Bell, CalendarPlus, ListChecks } from 'lucide-react'
 import { art, DAYS, DOCTORS, FAQ, SPECIALTIES } from './data.js'
-import { useReveal } from './useReveal.js'
+import { scrollToEl } from './motion.js'
+import { initScenes } from './fx/scenes.js'
+import CareThread from './fx/CareThread.jsx'
+import CareWindow from './fx/CareWindow.jsx'
+import InkPointer from './fx/InkPointer.jsx'
+import Footer from './fx/Footer.jsx'
 
 function Logo() {
   return (
@@ -33,7 +38,9 @@ export default function App() {
   const [scrolled, setScrolled] = useState(false)
   const [announce, setAnnounce] = useState('')
   const panelRef = useRef(null)
-  useReveal([spec, step])
+  const rootRef = useRef(null)
+  const windowP = useRef(0)
+  useEffect(() => initScenes(rootRef.current, { windowP }), [])
 
   useEffect(() => {
     const f = () => setScrolled(window.scrollY > 10)
@@ -49,7 +56,7 @@ export default function App() {
     ...DOCTORS.filter((d) => d.name.toLowerCase().includes(query.toLowerCase())).map((d) => ({ type: 'Doctor', label: d.name, id: d.id })),
   ].slice(0, 6) : []
 
-  const goDoctors = () => document.getElementById('doctors')?.scrollIntoView({ behavior: 'smooth' })
+  const goDoctors = () => scrollToEl(document.getElementById('doctors'), -70)
   const chooseDoctor = (id, focus = true) => {
     setDocId(id); setSlot(null); setStep(1); setConflict(false)
     const d = DOCTORS.find((x) => x.id === id)
@@ -71,7 +78,9 @@ export default function App() {
   }
 
   return (
-    <div className="page">
+    <div className="page" ref={rootRef}>
+      <CareThread />
+      <InkPointer />
       <a className="skip" href="#doctors">Skip to doctors</a>
       <p className="sr" aria-live="polite">{announce}</p>
 
@@ -88,10 +97,9 @@ export default function App() {
       </header>
 
       {/* HERO */}
-      <section className="hero">
-        <div className="hero-art" aria-hidden="true"><img src={art('hero')} alt="" /></div>
-        <Thread className="hero-thread" d="M-20 170 C 160 60, 260 260, 470 160 S 760 40, 1120 120" />
-        <div className="wrap hero-in">
+      <section className="hero" data-thread="left" data-thread-offset="120">
+        <div className="hero-art" aria-hidden="true" data-ink><img src={art('hero')} alt="" /></div>
+                <div className="wrap hero-in">
           <p className="eyebrow r1">Healthcare, made more human</p>
           <h1 className="r2"><span className="ln"><span>The care you need,</span></span><span className="ln em"><span>closer than you think.</span></span></h1>
           <p className="lead r3">Find the right doctor, choose a time that works for you, and book a clinic visit or video consultation. All in one place.</p>
@@ -125,18 +133,18 @@ export default function App() {
       </section>
 
       {/* TRUST */}
-      <section className="wrap trust" data-reveal>
+      <section className="wrap trust" data-thread="left" data-thread-offset="-10">
         {[[ShieldCheck, 'Doctor verification', 'Registration and credentials on doctor profiles.'], [Clock, 'Live availability', 'See appointment times before you book.'], [IndianRupee, 'Transparent fees', 'See your consultation cost upfront.'], [Lock, 'Privacy comes first', 'Control how your information is shared.']].map(([I, t, s]) => (
           <div key={t} className="trust-item"><I size={28} strokeWidth={1.75} /><div><b>{t}</b><span>{s}</span></div></div>
         ))}
       </section>
 
       {/* SPECIALTIES */}
-      <section id="specialties" className="wrap specs-sec">
-        <div className="sec-head" data-reveal><h2>What kind of care are you looking for?</h2><p>Explore specialties and find the right doctor for your needs.</p></div>
+      <section id="specialties" className="wrap specs-sec" data-thread="right" data-thread-offset="24">
+        <div className="sec-head"><h2>What kind of care are you looking for?</h2><p>Explore specialties and find the right doctor for your needs.</p></div>
         <div className="specs">
           {SPECIALTIES.map((s, i) => (
-            <button key={s.id} className={'spec' + (spec === s.id ? ' on' : '')} style={{ background: s.bg, '--d': i * 45 + 'ms' }} data-reveal onClick={() => { setSpec(s.id); goDoctors() }}>
+            <button key={s.id} className={'spec' + (spec === s.id ? ' on' : '')} style={{ background: s.bg }} onClick={() => { setSpec(s.id); goDoctors() }}>
               <span className="spec-t"><b>{s.name}</b><small>{s.sub}</small><ArrowRight size={20} className="arr" /></span>
               {spec === s.id && <span className="spec-check" aria-hidden="true"><Check size={14} /></span>}
               <img src={s.img} alt="" loading="lazy" />
@@ -146,9 +154,9 @@ export default function App() {
       </section>
 
       {/* DOCTORS + BOOKING */}
-      <section id="doctors" className="docs-sec">
+      <section id="doctors" className="docs-sec" data-thread="left" data-thread-offset="20">
         <div className="wrap">
-          <div className="docs-head" data-reveal>
+          <div className="docs-head">
             <div><h2>Meet your next doctor.</h2><p>Find available appointments in Bhubaneswar. <span className="tag">Fictional doctors · demo availability</span></p></div>
             <div className="filters">
               <div className="seg" role="group" aria-label="Consultation type">
@@ -162,7 +170,7 @@ export default function App() {
           </div>
 
           {shownDocs.length === 0 ? (
-            <div className="empty" data-reveal>
+            <div className="empty">
               <img src={art('step-find')} alt="" />
               <div><h3>No demo doctors for this specialty yet.</h3><p>In a real service you would see every available doctor here. Try another specialty.</p><button className="btn ghost" onClick={() => setSpec('all')}>Show all doctors</button></div>
             </div>
@@ -171,7 +179,7 @@ export default function App() {
               {shownDocs.map((d, i) => {
                 const can = d.modes.includes(mode)
                 return (
-                  <article key={d.id} className={'doc' + (d.id === docId ? ' on' : '')} data-reveal style={{ '--d': i * 80 + 'ms' }}>
+                  <article key={d.id} className={'doc' + (d.id === docId ? ' on' : '')}>
                     <img className="portrait" src={d.img} alt={`Illustrated portrait of ${d.name}`} loading="lazy" />
                     <div className="doc-b">
                       <h3>{d.name}</h3>
@@ -191,7 +199,7 @@ export default function App() {
           )}
 
           {/* booking workspace */}
-          <div className="booking" ref={panelRef} data-reveal>
+          <div className="booking" ref={panelRef}>
             <aside className="summary">
               <img src={doc.img} alt="" />
               <h3 tabIndex={-1}>Book your appointment</h3>
@@ -263,33 +271,33 @@ export default function App() {
       {/* VIDEO */}
       <section id="video" className="video">
         <div className="wrap video-in">
-          <div className="video-copy" data-reveal>
+          <div className="video-copy">
             <h2>Care that comes to you.</h2>
             <p>Speak to a doctor from the comfort of your home. Choose an available appointment and join your consultation online.</p>
             <ul>{['Choose a convenient time.', 'Join from a phone or computer.', 'Access visit information in one place.'].map((t) => <li key={t}><Check size={18} />{t}</li>)}</ul>
             <button className="btn light" onClick={() => { setMode('Video'); setSpec('all'); goDoctors() }}>Find a video consultation <ArrowRight size={17} className="arr" /></button>
           </div>
-          <div className="video-art" data-reveal><img src={art('video')} alt="A woman on her sofa speaking with a doctor on a laptop video call" loading="lazy" /></div>
+          <div className="video-art" data-thread="frame" data-ink><CareWindow src={art('video')} alt="A woman on her sofa speaking with a doctor on a laptop video call" progress={windowP} /></div>
         </div>
       </section>
 
       {/* HOW */}
-      <section className="wrap how">
-        <h2 data-reveal>From “I need a doctor”<br /><em>to “I’m booked.”</em></h2>
-        <div className="how-row" data-reveal>
+      <section id="how" className="wrap how" data-thread="right" data-thread-offset="30">
+        <h2>From “I need a doctor”<br /><em>to “I’m booked.”</em></h2>
+        <div className="how-row">
           <Thread className="how-thread" d="M40 120 C 220 10, 330 230, 550 120 S 880 10, 1060 120" />
           {[['step-find', 'Find your doctor', 'Search by specialty, city or doctor name.'], ['step-choose', 'Choose your time', 'Compare available appointments and fees.'], ['step-booked', 'You’re booked', 'Get your confirmation and appointment details.']].map(([img, t, s], i) => (
-            <div key={t} className="how-step" style={{ '--d': 150 + i * 200 + 'ms' }}><img src={art(img)} alt="" loading="lazy" /><h3>{t}</h3><p>{s}</p></div>
+            <div key={t} className="how-step"><img src={art(img)} alt="" loading="lazy" /><h3>{t}</h3><p>{s}</p></div>
           ))}
         </div>
       </section>
 
       {/* PACKAGES */}
-      <section className="wrap pkgs">
-        <div className="sec-head" data-reveal><h2>Make time for your health.</h2><p>Consultation packages designed around everyday healthcare needs.</p></div>
+      <section id="packages" className="wrap pkgs" data-thread="left" data-thread-offset="24">
+        <div className="sec-head"><h2>Make time for your health.</h2><p>Consultation packages designed around everyday healthcare needs.</p></div>
         <div className="pkg-row">
           {[['pkg-wellness', 'Everyday wellness', 'A general health consultation and a discussion of your health concerns.', 499, '#F5DED2'], ['pkg-continuity', 'Care continuity', 'An initial consultation and one scheduled follow-up.', 899, '#E3F3F1']].map(([img, t, s, p, bg], i) => (
-            <article key={t} className="pkg" style={{ background: bg, '--d': i * 100 + 'ms' }} data-reveal>
+            <article key={t} className="pkg" style={{ background: bg }}>
               <div><h3>{t}</h3><p>{s}</p><div className="pkg-p">₹{p}<small>Illustrative package price</small></div><a href="#faq" className="link">View inclusions <ArrowRight size={16} className="arr" /></a></div>
               <img src={art(img)} alt="" loading="lazy" />
             </article>
@@ -298,30 +306,30 @@ export default function App() {
       </section>
 
       {/* STORIES */}
-      <section className="wrap stories">
-        <div className="sec-head" data-reveal><h2>Little moments of reassurance.</h2><p className="tag">Illustrative patient stories · portfolio demo</p></div>
+      <section className="wrap stories" data-thread="right" data-thread-offset="24">
+        <div className="sec-head"><h2>Little moments of reassurance.</h2><p className="tag">Illustrative patient stories · portfolio demo</p></div>
         <div className="story-grid">
-          <figure className="story big" data-reveal>
+          <figure className="story big">
             <img src={art('face-swati')} alt="" loading="lazy" />
             <div><blockquote>“I could see the appointment time and the cost before booking. It made everything feel a little less stressful.”</blockquote><figcaption>Priya M. · Illustrative patient, Bhubaneswar</figcaption></div>
           </figure>
           <div className="story-col">
-            <figure className="story" data-reveal style={{ '--d': '100ms' }}><img src={art('face-amit')} alt="" loading="lazy" /><div><blockquote>“Booking an appointment for my father was simple.”</blockquote><figcaption>Amit S. · Illustrative</figcaption></div></figure>
-            <figure className="story" data-reveal style={{ '--d': '200ms' }}><img src={art('face-pallavi')} alt="" loading="lazy" /><div><blockquote>“I could choose a time without making several phone calls.”</blockquote><figcaption>Pallavi M. · Illustrative</figcaption></div></figure>
+            <figure className="story"><img src={art('face-amit')} alt="" loading="lazy" /><div><blockquote>“Booking an appointment for my father was simple.”</blockquote><figcaption>Amit S. · Illustrative</figcaption></div></figure>
+            <figure className="story"><img src={art('face-pallavi')} alt="" loading="lazy" /><div><blockquote>“I could choose a time without making several phone calls.”</blockquote><figcaption>Pallavi M. · Illustrative</figcaption></div></figure>
           </div>
         </div>
       </section>
 
       {/* REMINDERS */}
-      <section id="manage" className="remind">
+      <section id="manage" className="remind" data-thread="left" data-thread-offset="20">
         <div className="wrap remind-in">
-          <div data-reveal>
+          <div>
             <h2>One less thing to remember.</h2>
             <p>Stay on top of your appointments with helpful reminders and easy access to your booking details.</p>
             <ul className="feat">{[[Bell, 'Appointment reminders'], [ListChecks, 'Manage bookings'], [CalendarPlus, 'Add visits to your calendar']].map(([I, t]) => <li key={t}><I size={20} />{t}</li>)}</ul>
             <a href="#doctors" className="btn">Manage appointments <ArrowRight size={17} className="arr" /></a>
           </div>
-          <div className="phone-art" data-reveal>
+          <div className="phone-art">
             <div className="phone-wrap">
             <img src={art('phone-hand')} alt="" loading="lazy" />
             <div className="pscreen" aria-label="Phone preview of your upcoming appointment">
@@ -343,9 +351,9 @@ export default function App() {
       </section>
 
       {/* FAQ */}
-      <section id="faq" className="wrap faq">
-        <div data-reveal><h2>A few things you might want to know.</h2><p>Still unsure? Our help centre has more answers.</p></div>
-        <div className="acc" data-reveal>
+      <section id="faq" className="wrap faq" data-thread="right" data-thread-offset="24">
+        <div><h2>A few things you might want to know.</h2><p>Still unsure? Our help centre has more answers.</p></div>
+        <div className="acc">
           {FAQ.map(([q, a], i) => (
             <div key={q} className={'acc-i' + (openFaq === i ? ' open' : '')}>
               <h3><button aria-expanded={openFaq === i} aria-controls={'faq' + i} id={'faqb' + i} onClick={() => setOpenFaq(openFaq === i ? -1 : i)}>{q}<ChevronDown size={20} /></button></h3>
@@ -356,20 +364,11 @@ export default function App() {
       </section>
 
       {/* CTA + FOOTER */}
-      <section className="cta" data-reveal>
-        <img src={art('cta-temple')} alt="" loading="lazy" />
-        <div className="cta-copy"><h2>Your next step towards better care.</h2><p>Find the right doctor and book a time that works for you.</p><a href="#doctors" className="btn">Find a doctor <ArrowRight size={17} className="arr" /></a></div>
+      <section className="cta" data-thread="right" data-thread-offset="10">
+        <img src={art('cta-temple')} alt="" loading="lazy" data-ink />
+        <div className="cta-copy"><h2>Your next step towards <span data-thread="under">better care.</span></h2><p>Find the right doctor and book a time that works for you.</p><a href="#doctors" className="btn">Find a doctor <ArrowRight size={17} className="arr" /></a></div>
       </section>
-      <footer className="foot">
-        <div className="wrap foot-in">
-          <div className="foot-brand"><span className="brand light"><Logo /><span>HealthCall</span></span><p>Trusted healthcare booking for real life in India.</p></div>
-          {[['Explore', ['Find doctors', 'Specialties', 'Video consultations', 'Health packages']], ['Support', ['Help centre', 'Manage appointments', 'Cancellation policy', 'Contact']], ['About', ['About HealthCall', 'For clinics', 'Privacy policy', 'Terms of use']]].map(([h, ls]) => (
-            <div key={h}><h4>{h}</h4>{ls.map((l) => <a key={l} href="#">{l}</a>)}</div>
-          ))}
-          <div className="sos" role="note"><Phone size={22} /><div><b>Medical emergency?</b><span>HealthCall is not an emergency service.</span><a className="sos-num" href="tel:112">Call 112</a><span>for emergency assistance in India.</span></div></div>
-        </div>
-        <p className="wrap copy">© 2026 HealthCall. A fictional healthcare portfolio concept by Purnananda Mishra. No actual medical services or appointments are provided.</p>
-      </footer>
+      <Footer Logo={Logo} />
     </div>
   )
 }
