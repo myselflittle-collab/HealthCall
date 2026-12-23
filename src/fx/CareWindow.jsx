@@ -13,19 +13,22 @@ float fbm(vec2 p){ float v = 0., a = .5; for(int i=0;i<4;i++){ v += a*n(p); p *=
 void main(){
   vec2 uv = vUv;
   float g = fbm(uv * 3.2 + uT * 0.03);
-  // pigment spreads inward from the painted frame: r = 1 at the edge, 0 at the centre
-  float d = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-  float r = (0.5 - d) * 2.0;
-  float thr = 1.05 - uP * 1.3;
-  float m = smoothstep(thr - 0.07, thr + 0.07, r + (g - 0.5) * 0.4);
-  m = clamp(m + smoothstep(0.8, 0.95, uP), 0.0, 1.0);
+  // Pigment Awakens: a faint, desaturated painting is already there; colour blooms outward from the consultation
+  vec2 focus = vec2(0.56, 0.46);
+  float r = distance(uv * vec2(1.4, 1.0), focus * vec2(1.4, 1.0)) / 0.95;
+  float thr = uP * 1.35 - 0.12;
+  float m = 1.0 - smoothstep(thr - 0.08, thr + 0.08, r + (g - 0.5) * 0.35);
+  m = clamp(m + smoothstep(0.82, 0.96, uP), 0.0, 1.0);
   vec2 disp = (vec2(fbm(uv * 9.0), fbm(uv * 9.0 + 4.0)) - 0.5) * (1.0 - m) * 2.0 / uRes;
   vec2 tuv = (uv + disp) * uScale + (1.0 - uScale) * vec2(0.62, 0.5);   // object-fit: cover; object-position: 62% 50%
-  vec4 art = texture2D(uTex, tuv);
-  // watercolour edge darkening: pigment pools at the drying front
+  vec3 art = texture2D(uTex, tuv).rgb;
+  vec3 bg = vec3(0.063, 0.302, 0.294);
+  float lum = dot(art, vec3(0.299, 0.587, 0.114));
+  vec3 faint = mix(bg, mix(vec3(lum), art, 0.25), 0.35);
   float edge = smoothstep(0.0, 0.5, m) * smoothstep(1.0, 0.5, m);
-  vec3 col = mix(art.rgb, art.rgb * vec3(0.70, 0.84, 0.82), edge);
-  gl_FragColor = vec4(col * m, m * art.a);
+  vec3 col = mix(faint, art, m);
+  col *= 1.0 - edge * 0.15;                       // pigment pools at the drying front (≤15%)
+  gl_FragColor = vec4(col, 1.0);
 }`
 const VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`
 
@@ -47,7 +50,7 @@ export default function CareWindow({ src, alt, progress }) {
       let T = 1.5
       const tex = new THREE.TextureLoader().load(src, (t) => { T = t.image.width / t.image.height; fit(); el.classList.add('gl-ready') }); tex.colorSpace = THREE.SRGBColorSpace
       const uni = { uTex: { value: tex }, uP: { value: 0 }, uT: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uScale: { value: new THREE.Vector2(1, 1) } }
-      const mat = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: VERT, fragmentShader: FRAG, transparent: true, premultipliedAlpha: true })
+      const mat = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: VERT, fragmentShader: FRAG, transparent: false })
       const geo = new THREE.PlaneGeometry(2, 2); scene.add(new THREE.Mesh(geo, mat))
       const fit = () => { const r = el.getBoundingClientRect(); if (!r.width || !r.height) return; renderer.setSize(r.width, r.height, false); uni.uRes.value.set(r.width, r.height); const A = r.width / r.height; uni.uScale.value.set(A > T ? 1 : A / T, A > T ? T / A : 1) }
       fit(); const ro = new ResizeObserver(fit); ro.observe(el)

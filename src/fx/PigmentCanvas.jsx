@@ -9,7 +9,7 @@ export default function PigmentCanvas() {
     const cv = ref.current, host = cv.parentElement, ctx = cv.getContext('2d')
     const dpr = Math.min(1.5, devicePixelRatio || 1)
     let W = 0, H = 0, raf = 0, on = false, last = 0
-    const cols = [[64, 168, 158], [96, 160, 128], [190, 228, 214], [40, 130, 132]]
+    const cols = [[57, 127, 115], [168, 199, 174], [57, 127, 115], [120, 170, 150]]
     // each field is a cluster of soft blobs so its edge is irregular, like pigment
     const fields = Array.from({ length: 7 }, (_, i) => ({ ax: [0.06, 0.94, 0.18, 0.82, 0.5, 0.3, 0.7][i], ay: [0.15, 0.2, 0.85, 0.8, 1.05, 0.45, 0.5][i], r: 180 + Math.random() * 240, c: cols[i % 4], ph: Math.random() * 6.28, vx: 3 + Math.random() * 4, blobs: Array.from({ length: 6 }, () => [Math.random() - 0.5, Math.random() - 0.5, 0.5 + Math.random() * 0.6, Math.random() * 6.28]) }))
     const grain = document.createElement('canvas'); grain.width = grain.height = 160
@@ -30,12 +30,12 @@ export default function PigmentCanvas() {
       const s = (now - t0) / 1000
       ctx.clearRect(0, 0, W, H)
       for (const f of fields) {
-        const breath = 0.75 + 0.25 * Math.sin(s / 17 * 6.28 + f.ph)
+        const breath = 0.75 + 0.25 * Math.sin(s / 20 * 6.28 + f.ph)
         const cx = f.ax * W + Math.sin(s * 0.05 + f.ph) * f.vx * 8, cy = f.ay * H + Math.cos(s * 0.04 + f.ph) * f.vx * 5
         for (const [bx, by, br, bp] of f.blobs) {
           const x = cx + bx * f.r + Math.sin(s * 0.07 + bp) * 14, y = cy + by * f.r * 0.7, R = f.r * br * breath
           const g = ctx.createRadialGradient(x, y, 0, x, y, R)
-          g.addColorStop(0, `rgba(${f.c},${0.06 * breath})`); g.addColorStop(0.7, `rgba(${f.c},${0.03})`); g.addColorStop(1, `rgba(${f.c},0)`)
+          g.addColorStop(0, `rgba(${f.c},${(f.ay > 0.7 || f.ax < 0.15 || f.ax > 0.85 ? 0.16 : 0.08) * breath})`); g.addColorStop(0.7, `rgba(${f.c},0.03)`); g.addColorStop(1, `rgba(${f.c},0)`)
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, 6.283); ctx.fill()
         }
       }

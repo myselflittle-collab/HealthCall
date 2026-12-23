@@ -29,6 +29,7 @@ export default function App() {
   const [spec, setSpec] = useState('all')
   const [mode, setMode] = useState('Clinic')
   const [docId, setDocId] = useState('ananya')
+  const [picked, setPicked] = useState(false)   // has the visitor chosen a doctor themselves?
   const [day, setDay] = useState(0)
   const [slot, setSlot] = useState(null)
   const [step, setStep] = useState(1)
@@ -56,8 +57,9 @@ export default function App() {
     ...DOCTORS.filter((d) => d.name.toLowerCase().includes(query.toLowerCase())).map((d) => ({ type: 'Doctor', label: d.name, id: d.id })),
   ].slice(0, 6) : []
 
-  const goDoctors = () => scrollToEl(document.getElementById('doctors'), -70)
+  const goDoctors = () => scrollToEl(document.getElementById('doctors'), -96)
   const chooseDoctor = (id, focus = true) => {
+    setPicked(true)
     setDocId(id); setSlot(null); setStep(1); setConflict(false)
     const d = DOCTORS.find((x) => x.id === id)
     if (!d.modes.includes(mode)) setMode(d.modes[0])
@@ -179,7 +181,8 @@ export default function App() {
               {shownDocs.map((d, i) => {
                 const can = d.modes.includes(mode)
                 return (
-                  <article key={d.id} className={'doc' + (d.id === docId ? ' on' : '')}>
+                  <article key={d.id} className={'doc' + (d.id === docId ? (picked ? ' on' : ' suggested') : '')}>
+                    {d.id === docId && !picked && <span className="sugg">Suggested match</span>}
                     <img className="portrait" src={d.img} alt={`Illustrated portrait of ${d.name}`} loading="lazy" />
                     <div className="doc-b">
                       <h3>{d.name}</h3>
@@ -188,9 +191,10 @@ export default function App() {
                       <p className="doc-m"><MapPin size={15} /> {d.area}, Bhubaneswar · {d.modes.join(' & ')}</p>
                       <div className="fee">₹{d.fee}<small> consultation</small></div>
                     </div>
-                    <div className="mini-slots"><small>Next slots · demo</small><div>{d.slots.slice(0, 3).map((s) => <span key={s}>{s}</span>)}</div></div>
-                    <button className={'btn ' + (d.id === docId ? '' : 'ghost') + ' wide'} onClick={() => chooseDoctor(d.id)} aria-pressed={d.id === docId}>
-                      {d.id === docId ? <><Check size={17} /> Selected</> : can ? 'View availability' : `View availability (${d.modes.join(' only')})`}
+                    <p className="avail"><b>Next available:</b> Today · {d.slots[0]} · {d.modes[0] === 'Video' ? 'Video consult' : 'Clinic visit'}</p>
+                    <div className="mini-slots"><small>More slots · demo</small><div>{d.slots.slice(0, 3).map((s) => <span key={s}>{s}</span>)}</div></div>
+                    <button className={'btn ' + (d.id === docId && picked ? '' : 'ghost') + ' wide'} onClick={() => chooseDoctor(d.id)} aria-pressed={d.id === docId && picked}>
+                      {d.id === docId && picked ? <><Check size={17} /> Selected</> : d.id === docId ? 'Choose this doctor' : can ? 'View availability' : `View availability (${d.modes.join(' only')})`}
                     </button>
                   </article>
                 )
@@ -366,7 +370,7 @@ export default function App() {
       {/* CTA + FOOTER */}
       <section className="cta" data-thread="right" data-thread-offset="10">
         <img src={art('cta-temple')} alt="" loading="lazy" data-ink />
-        <div className="cta-copy"><h2>Your next step towards <span data-thread="under">better care.</span></h2><p>Find the right doctor and book a time that works for you.</p><a href="#doctors" className="btn">Find a doctor <ArrowRight size={17} className="arr" /></a></div>
+        <div className="cta-copy"><h2>Your next step towards better care.</h2><p>Find the right doctor and book a time that works for you.</p><a href="#doctors" className="btn">Find a doctor <ArrowRight size={17} className="arr" /></a></div>
       </section>
       <Footer Logo={Logo} />
     </div>

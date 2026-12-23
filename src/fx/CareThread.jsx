@@ -8,12 +8,12 @@ export default function CareThread() {
   const svg = useRef(null)
   useEffect(() => {
     const page = svg.current.parentElement
-    const drawn = svg.current.querySelector('.ct-draw'), ghost = svg.current.querySelector('.ct-ghost'), nib = svg.current.querySelector('.ct-nib')
+    const head = svg.current.querySelector('.ct-head'), drawn = svg.current.querySelector('.ct-draw'), ghost = svg.current.querySelector('.ct-ghost'), nib = svg.current.querySelector('.ct-nib')
     let samples = [], L = 0
     const build = () => {
       const W = page.clientWidth, H = page.scrollHeight, top = page.getBoundingClientRect().top + scrollY
       svg.current.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.current.style.height = H + 'px'
-      const g = W > 1300 ? (W - 1200) / 2 - 36 : 28        // gutter x from the content edge
+      const g = 48                                          // 48px from the viewport edge
       const pts = []
       let curX = null
       const sway = (i) => Math.sin(i * 1.7) * 16
@@ -45,9 +45,10 @@ export default function CareThread() {
         const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2, t = 0.18
         d += ` C${p1[0] + (p2[0] - p0[0]) * t} ${p1[1] + (p2[1] - p0[1]) * t}, ${p2[0] - (p3[0] - p1[0]) * t} ${p2[1] - (p3[1] - p1[1]) * t}, ${p2[0]} ${p2[1]}`
       }
-      drawn.setAttribute('d', d); ghost.setAttribute('d', d)
+      drawn.setAttribute('d', d); ghost.setAttribute('d', d); head.setAttribute('d', d)
       L = drawn.getTotalLength()
       drawn.style.strokeDasharray = L
+      head.style.strokeDasharray = `100 ${L + 200}`
       samples = []
       for (let s = 0; s <= L; s += 24) { const p = drawn.getPointAtLength(s); samples.push([s, p.y, p.x]) }
       update()
@@ -56,7 +57,7 @@ export default function CareThread() {
     const lenAtY = (y) => { let best = 0; for (const [s, py] of samples) { if (py <= y) best = s; else if (py > y + 400) break } return best }
     let cur = 0
     const setLen = (len) => {
-      cur = len; drawn.style.strokeDashoffset = L - len
+      cur = len; drawn.style.strokeDashoffset = L - len; head.style.strokeDashoffset = -(len - 100)
       const p = drawn.getPointAtLength(Math.max(0, len)); nib.setAttribute('cx', p.x); nib.setAttribute('cy', p.y)
     }
     const tween = { v: 0 }
@@ -76,7 +77,8 @@ export default function CareThread() {
       <defs><filter id="ctRough"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" /><feDisplacementMap in="SourceGraphic" scale="3" /></filter></defs>
       <path className="ct-ghost" />
       <path className="ct-draw" filter="url(#ctRough)" />
-      <circle className="ct-nib" r="5" />
+      <path className="ct-head" filter="url(#ctRough)" />
+      <circle className="ct-nib" r="3.5" />
     </svg>
   )
 }
