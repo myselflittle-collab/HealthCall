@@ -1,130 +1,374 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, Calendar, Check, ChevronDown, Clock, IndianRupee, Lock, MapPin, Phone, Search, ShieldCheck, Stethoscope, Video, Bell, CalendarPlus, ListChecks } from 'lucide-react'
+import { art, DAYS, DOCTORS, FAQ, SPECIALTIES } from './data.js'
+import { useReveal } from './useReveal.js'
 
-const SPECIALTIES = [
-  { name: 'General physician', d: 'M12 5v14M5 12h14' },
-  { name: 'Dermatology', d: 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z' },
-  { name: 'Paediatrics', d: 'M12 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8 22v-8l-2-3 6-2 6 2-2 3v8' },
-  { name: 'Cardiology', d: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 0 0 0-7.8z' },
-  { name: 'Gynaecology', d: 'M12 14a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 14v7M9 18h6' },
-  { name: 'Orthopaedics', d: 'M7 3l10 18M17 3L7 21' },
-  { name: 'Dentistry', d: 'M7 3c-3 0-4 3-3 6l2 11c1 2 3 2 3 0l1-5h4l1 5c0 2 2 2 3 0l2-11c1-3 0-6-3-6-2 0-3 1-5 1S9 3 7 3z' },
-  { name: 'Mental health', d: 'M9 21h6M12 17v4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z' },
-]
-const DOCTORS = [
-  { id: 'ar', init: 'AR', name: 'Dr. Ananya Rao', spec: 'Dermatologist', exp: 12, next: '11:30 AM', mode: 'Clinic & video', fee: 500, tint: '#E3F3F1' },
-  { id: 'vs', init: 'VS', name: 'Dr. Vikram Sahu', spec: 'General physician', exp: 9, next: '12:15 PM', mode: 'Clinic', fee: 400, tint: '#E8EEF9' },
-  { id: 'md', init: 'MD', name: 'Dr. Meera Das', spec: 'Paediatrician', exp: 15, next: '4:00 PM', mode: 'Video', fee: 600, tint: '#FCEDE6' },
-]
-const DAYS = [['Wed', 24], ['Thu', 25], ['Fri', 26], ['Sat', 27], ['Mon', 29]]
-const SLOTS = ['10:00 AM', '10:30 AM', '11:30 AM', '12:15 PM', '4:00 PM', '5:30 PM']
+function Logo() {
+  return (
+    <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true">
+      <path d="M20 35C9 27 4 21 4 14.5 4 9 8 5 13 5c3 0 5.6 1.6 7 4 1.4-2.4 4-4 7-4 5 0 9 4 9 9.5C36 21 31 27 20 35z" fill="none" stroke="#0E8C83" strokeWidth="3" strokeLinejoin="round" />
+      <path d="M20 13v12M14 19h12" stroke="#0F2A33" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  )
+}
 
-function Icon({ d, size = 20 }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+// The Care Thread: one flowing teal line used in a few chosen places
+function Thread({ className, d = 'M0 120 C 180 20, 320 220, 520 110 S 860 10, 1100 120' }) {
+  return <svg className={'thread ' + (className || '')} viewBox="0 0 1100 240" preserveAspectRatio="none" aria-hidden="true"><path d={d} /></svg>
 }
 
 export default function App() {
-  const [spec, setSpec] = useState('Dermatology')
-  const [docId, setDocId] = useState('ar')
+  const [tab, setTab] = useState('doctor')
+  const [query, setQuery] = useState('')
+  const [suggest, setSuggest] = useState(false)
+  const [spec, setSpec] = useState('all')
+  const [mode, setMode] = useState('Clinic')
+  const [docId, setDocId] = useState('ananya')
   const [day, setDay] = useState(0)
-  const [slot, setSlot] = useState('11:30 AM')
-  const [done, setDone] = useState(false)
+  const [slot, setSlot] = useState(null)
+  const [step, setStep] = useState(1)
+  const [conflict, setConflict] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [openFaq, setOpenFaq] = useState(0)
+  const [scrolled, setScrolled] = useState(false)
+  const [announce, setAnnounce] = useState('')
+  const panelRef = useRef(null)
+  useReveal([spec, step])
+
+  useEffect(() => {
+    const f = () => setScrolled(window.scrollY > 10)
+    f(); window.addEventListener('scroll', f, { passive: true })
+    return () => window.removeEventListener('scroll', f)
+  }, [])
+
   const doc = DOCTORS.find((d) => d.id === docId)
-  const pick = (fn) => (v) => { fn(v); setDone(false) }
+  const shownDocs = spec === 'all' ? DOCTORS : DOCTORS.filter((d) => d.specId === spec)
+  const d0 = DAYS[day]
+  const matches = query.trim().length ? [
+    ...SPECIALTIES.filter((s) => s.name.toLowerCase().includes(query.toLowerCase())).map((s) => ({ type: 'Specialty', label: s.name, id: s.id })),
+    ...DOCTORS.filter((d) => d.name.toLowerCase().includes(query.toLowerCase())).map((d) => ({ type: 'Doctor', label: d.name, id: d.id })),
+  ].slice(0, 6) : []
+
+  const goDoctors = () => document.getElementById('doctors')?.scrollIntoView({ behavior: 'smooth' })
+  const chooseDoctor = (id, focus = true) => {
+    setDocId(id); setSlot(null); setStep(1); setConflict(false)
+    const d = DOCTORS.find((x) => x.id === id)
+    if (!d.modes.includes(mode)) setMode(d.modes[0])
+    setLoading(true); setTimeout(() => setLoading(false), 420)
+    if (focus) setTimeout(() => panelRef.current?.querySelector('h3')?.focus(), 300)
+  }
+  const pickSlot = (s) => { setSlot(s); setConflict(false); setAnnounce(`${d0.full}, ${s} selected`) }
+  const toReview = () => {
+    // demo: the clinic's "taken" slot was booked by someone else a moment ago
+    if (slot === doc.taken && !conflict) { setConflict(true); setSlot(null); setAnnounce('That time was just booked. Please choose another time.'); return }
+    setStep(2); setAnnounce('Review your appointment')
+  }
+  const confirm = () => { setStep(3); setAnnounce('Your appointment is confirmed') }
+  const pickFromSearch = (m) => {
+    setSuggest(false); setQuery(m.label)
+    if (m.type === 'Specialty') setSpec(m.id); else { setSpec('all'); chooseDoctor(m.id, false) }
+    goDoctors()
+  }
 
   return (
     <div className="page">
-      <header className="wrap top">
-        <a href="#" className="brand">
-          <span className="mark"><Icon d="M12 5v14M5 12h14" size={18} /></span>HealthCall
-        </a>
-        <nav className="nav"><a href="#doctors">Find doctors</a><a href="#specialties">Specialties</a><a href="#video">Video consult</a><a href="#footer">For clinics</a></nav>
-        <div className="top-r"><a href="#" className="login">Log in</a><a href="#doctors" className="btn dark">Book appointment</a></div>
+      <a className="skip" href="#doctors">Skip to doctors</a>
+      <p className="sr" aria-live="polite">{announce}</p>
+
+      <header className={'top' + (scrolled ? ' scrolled' : '')}>
+        <div className="wrap top-in">
+          <a href="#" className="brand"><Logo /><span>HealthCall</span></a>
+          <nav className="nav" aria-label="Main"><a href="#doctors">Find doctors</a><a href="#specialties">Specialties</a><a href="#video">Video consult</a><a href="#faq">Help</a></nav>
+          <div className="top-r">
+            <span className="demo-pill">Portfolio demo · No real bookings</span>
+            <a href="#" className="btn ghost sm">Log in</a>
+            <a href="#doctors" className="btn sm">Book appointment</a>
+          </div>
+        </div>
       </header>
 
-      <section className="wrap hero">
-        <p className="eyebrow">Doctor appointments, made simple</p>
-        <h1>See the right doctor, today.</h1>
-        <p className="lead">Search verified doctors by specialty, check real-time slots and book in under a minute, in the clinic or on a video call.</p>
-        <form className="search" onSubmit={(e) => { e.preventDefault(); document.getElementById('doctors').scrollIntoView() }}>
-          <label><span>Specialty</span>
-            <select value={spec} onChange={(e) => setSpec(e.target.value)}>{SPECIALTIES.map((s) => <option key={s.name}>{s.name}</option>)}</select>
-          </label>
-          <label><span>Location</span><input defaultValue="Bhubaneswar" /></label>
-          <label><span>Date</span><input defaultValue="Today" /></label>
-          <button className="btn teal" type="submit">Search doctors</button>
-        </form>
+      {/* HERO */}
+      <section className="hero">
+        <div className="hero-art" aria-hidden="true"><img src={art('hero')} alt="" /></div>
+        <Thread className="hero-thread" d="M-20 170 C 160 60, 260 260, 470 160 S 760 40, 1120 120" />
+        <div className="wrap hero-in">
+          <p className="eyebrow r1">Healthcare, made more human</p>
+          <h1 className="r2"><span className="ln"><span>The care you need,</span></span><span className="ln em"><span>closer than you think.</span></span></h1>
+          <p className="lead r3">Find the right doctor, choose a time that works for you, and book a clinic visit or video consultation. All in one place.</p>
+          <ul className="assure r3"><li><Check size={18} /> Clear consultation fees</li><li><Check size={18} /> Appointments on your terms</li></ul>
+        </div>
+        <div className="wrap search-wrap r4">
+          <div className="search">
+            <div className="tabs" role="tablist" aria-label="Search type">
+              <button role="tab" aria-selected={tab === 'doctor'} className={tab === 'doctor' ? 'on' : ''} onClick={() => setTab('doctor')}><Search size={17} /> Find a doctor</button>
+              <button role="tab" aria-selected={tab === 'video'} className={tab === 'video' ? 'on' : ''} onClick={() => { setTab('video'); setMode('Video') }}><Video size={17} /> Video consultation</button>
+            </div>
+            <form className="fields" onSubmit={(e) => { e.preventDefault(); goDoctors() }}>
+              <label className="field grow">
+                <span>Doctor or specialty</span>
+                <div className="inp"><Stethoscope size={19} />
+                  <input value={query} onChange={(e) => { setQuery(e.target.value); setSuggest(true) }} onFocus={() => setSuggest(true)} onBlur={() => setTimeout(() => setSuggest(false), 150)} placeholder="Search by name or specialty" aria-autocomplete="list" aria-expanded={suggest && matches.length > 0} />
+                </div>
+                {suggest && matches.length > 0 && (
+                  <ul className="suggest" role="listbox">
+                    {matches.map((m) => <li key={m.type + m.id} role="option" aria-selected="false"><button type="button" onMouseDown={() => pickFromSearch(m)}><small>{m.type}</small>{m.label}</button></li>)}
+                  </ul>
+                )}
+              </label>
+              <label className="field"><span>Location</span><div className="inp"><MapPin size={19} /><input defaultValue="Bhubaneswar" /></div></label>
+              <label className="field"><span>When</span><div className="inp"><Calendar size={19} /><select defaultValue="any"><option value="any">Any day</option><option>Today</option><option>Tomorrow</option></select></div></label>
+              <button className="btn big" type="submit">Search doctors <ArrowRight size={18} className="arr" /></button>
+            </form>
+            <div className="popular"><span>Popular searches</span>{['General physician', 'Dermatology', 'Paediatrics', 'Dentistry'].map((p) => <button key={p} onClick={() => pickFromSearch({ type: 'Specialty', label: p, id: SPECIALTIES.find((s) => s.name === p).id })}>{p}</button>)}</div>
+          </div>
+        </div>
       </section>
 
-      <section id="specialties" className="wrap block">
-        <h2>Browse by specialty</h2>
+      {/* TRUST */}
+      <section className="wrap trust" data-reveal>
+        {[[ShieldCheck, 'Doctor verification', 'Registration and credentials on doctor profiles.'], [Clock, 'Live availability', 'See appointment times before you book.'], [IndianRupee, 'Transparent fees', 'See your consultation cost upfront.'], [Lock, 'Privacy comes first', 'Control how your information is shared.']].map(([I, t, s]) => (
+          <div key={t} className="trust-item"><I size={28} strokeWidth={1.75} /><div><b>{t}</b><span>{s}</span></div></div>
+        ))}
+      </section>
+
+      {/* SPECIALTIES */}
+      <section id="specialties" className="wrap specs-sec">
+        <div className="sec-head" data-reveal><h2>What kind of care are you looking for?</h2><p>Explore specialties and find the right doctor for your needs.</p></div>
         <div className="specs">
-          {SPECIALTIES.map((s) => (
-            <button key={s.name} className={'spec' + (s.name === spec ? ' on' : '')} onClick={() => setSpec(s.name)}>
-              <span className="spec-i"><Icon d={s.d} /></span>{s.name}
+          {SPECIALTIES.map((s, i) => (
+            <button key={s.id} className={'spec' + (spec === s.id ? ' on' : '')} style={{ background: s.bg, '--d': i * 45 + 'ms' }} data-reveal onClick={() => { setSpec(s.id); goDoctors() }}>
+              <span className="spec-t"><b>{s.name}</b><small>{s.sub}</small><ArrowRight size={20} className="arr" /></span>
+              {spec === s.id && <span className="spec-check" aria-hidden="true"><Check size={14} /></span>}
+              <img src={s.img} alt="" loading="lazy" />
             </button>
           ))}
         </div>
       </section>
 
-      <section id="doctors" className="band">
+      {/* DOCTORS + BOOKING */}
+      <section id="doctors" className="docs-sec">
         <div className="wrap">
-          <div className="band-head"><h2>Available today</h2><span>Pick a doctor, then a time</span></div>
-          <div className="docs">
-            {DOCTORS.map((d) => (
-              <div key={d.id} className={'doc' + (d.id === docId ? ' on' : '')}>
-                <div className="doc-top">
-                  <span className="avatar" style={{ background: d.tint }}>{d.init}</span>
-                  <div><b>{d.name}</b><small>{d.spec} · {d.exp} yrs</small></div>
+          <div className="docs-head" data-reveal>
+            <div><h2>Meet your next doctor.</h2><p>Find available appointments in Bhubaneswar. <span className="tag">Fictional doctors · demo availability</span></p></div>
+            <div className="filters">
+              <div className="seg" role="group" aria-label="Consultation type">
+                {['Clinic', 'Video'].map((m) => <button key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'Clinic' ? 'Clinic visit' : 'Video'}</button>)}
+              </div>
+              <label className="sel"><span className="sr">Specialty</span>
+                <select value={spec} onChange={(e) => setSpec(e.target.value)}><option value="all">All specialties</option>{SPECIALTIES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+                <ChevronDown size={16} />
+              </label>
+            </div>
+          </div>
+
+          {shownDocs.length === 0 ? (
+            <div className="empty" data-reveal>
+              <img src={art('step-find')} alt="" />
+              <div><h3>No demo doctors for this specialty yet.</h3><p>In a real service you would see every available doctor here. Try another specialty.</p><button className="btn ghost" onClick={() => setSpec('all')}>Show all doctors</button></div>
+            </div>
+          ) : (
+            <div className="docs">
+              {shownDocs.map((d, i) => {
+                const can = d.modes.includes(mode)
+                return (
+                  <article key={d.id} className={'doc' + (d.id === docId ? ' on' : '')} data-reveal style={{ '--d': i * 80 + 'ms' }}>
+                    <img className="portrait" src={d.img} alt={`Illustrated portrait of ${d.name}`} loading="lazy" />
+                    <div className="doc-b">
+                      <h3>{d.name}</h3>
+                      <p className="doc-s">{d.spec} · {d.exp} years experience</p>
+                      <p className="doc-q">{d.qual}</p>
+                      <p className="doc-m"><MapPin size={15} /> {d.area}, Bhubaneswar · {d.modes.join(' & ')}</p>
+                      <div className="fee">₹{d.fee}<small> consultation</small></div>
+                    </div>
+                    <div className="mini-slots"><small>Next slots · demo</small><div>{d.slots.slice(0, 3).map((s) => <span key={s}>{s}</span>)}</div></div>
+                    <button className={'btn ' + (d.id === docId ? '' : 'ghost') + ' wide'} onClick={() => chooseDoctor(d.id)} aria-pressed={d.id === docId}>
+                      {d.id === docId ? <><Check size={17} /> Selected</> : can ? 'View availability' : `View availability (${d.modes.join(' only')})`}
+                    </button>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+
+          {/* booking workspace */}
+          <div className="booking" ref={panelRef} data-reveal>
+            <aside className="summary">
+              <img src={doc.img} alt="" />
+              <h3 tabIndex={-1}>Book your appointment</h3>
+              <p className="sum-doc"><b>{doc.name}</b><br />{doc.spec} · {doc.area}</p>
+              <dl>
+                <div><dt>Visit</dt><dd>{mode === 'Video' ? 'Video consultation' : 'Clinic visit'}</dd></div>
+                <div><dt>Date</dt><dd>{d0.full}</dd></div>
+                <div><dt>Time</dt><dd>{slot || <em>Choose a time</em>}</dd></div>
+                <div className="tot"><dt>Consultation fee</dt><dd>₹{doc.fee}</dd></div>
+              </dl>
+              <p className="proto">Interactive prototype · no real booking</p>
+            </aside>
+            <div className="steps-pane">
+              <ol className="stepper" aria-label="Booking steps">
+                {['Choose time', 'Review', 'Confirmed'].map((t, i) => <li key={t} className={step === i + 1 ? 'cur' : step > i + 1 ? 'done' : ''}><span>{step > i + 1 ? <Check size={14} /> : i + 1}</span>{t}</li>)}
+              </ol>
+
+              {step === 1 && (
+                <div className="pane" key={'p1' + docId}>
+                  <div className="seg big" role="group" aria-label="Consultation type">
+                    {['Clinic', 'Video'].map((m) => <button key={m} disabled={!doc.modes.includes(m)} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'Clinic' ? <><MapPin size={16} /> Clinic visit</> : <><Video size={16} /> Video consult</>}</button>)}
+                  </div>
+                  <p className="lbl">Choose a date · December 2026</p>
+                  <div className="days">
+                    {DAYS.map((x, i) => <button key={x.key} disabled={x.closed} className={'day' + (i === day ? ' on' : '')} aria-pressed={i === day} onClick={() => { setDay(i); setSlot(null) }} aria-label={x.full + (x.closed ? ', clinic closed' : '')}><small>{x.w}</small>{x.d}{x.closed && <em>Closed</em>}</button>)}
+                  </div>
+                  <p className="lbl">Available times</p>
+                  {loading ? (
+                    <div className="slots"><span className="skel" /><span className="skel" /><span className="skel" /><span className="skel" /></div>
+                  ) : (
+                    <div className="slots">
+                      {doc.slots.map((s) => {
+                        const gone = conflict && s === doc.taken
+                        return <button key={s} disabled={gone} className={'slot' + (slot === s ? ' on' : '')} aria-pressed={slot === s} onClick={() => pickSlot(s)}>{slot === s && <Check size={15} />}{s}{gone && <em> · just booked</em>}</button>
+                      })}
+                    </div>
+                  )}
+                  {conflict && <p className="warn" role="alert">That time was booked by someone else a moment ago. Everything else is saved — please pick another time.</p>}
+                  <div className="pane-foot"><span>{slot ? `${d0.w} ${d0.d} Dec · ${slot}` : 'Choose an available time to continue.'}</span><button className="btn" disabled={!slot} onClick={toReview}>Continue to review <ArrowRight size={17} className="arr" /></button></div>
                 </div>
-                <p>Next slot {d.next} · {d.mode}</p>
-                <button className={'btn ' + (d.id === docId ? 'dark' : 'line')} onClick={() => { pick(setDocId)(d.id); setSlot(d.next) }}>
-                  {d.id === docId ? 'Selected' : 'Choose time'}
-                </button>
-              </div>
-            ))}
-          </div>
+              )}
 
-          <div className="booking">
-            <div className="booking-l">
-              <p className="eyebrow">Booking</p>
-              <h3>{doc.name}</h3>
-              <p>{done ? 'Booked! A confirmation SMS is on its way. (demo)' : "Choose a day and an open slot. You'll get a confirmation by SMS."}</p>
-            </div>
-            <div className="booking-r">
-              <div className="days">
-                {DAYS.map(([w, n], i) => (
-                  <button key={n} className={'day' + (i === day ? ' on' : '')} onClick={() => pick(setDay)(i)}><small>{w.toUpperCase()}</small>{n}</button>
-                ))}
-              </div>
-              <div className="slots">
-                {SLOTS.map((s) => <button key={s} className={'slot' + (s === slot ? ' on' : '')} onClick={() => pick(setSlot)(s)}>{s}</button>)}
-              </div>
-              <div className="sum">
-                <span>{DAYS[day][0]} {DAYS[day][1]} Dec · {slot} · Consultation ₹{doc.fee}</span>
-                <button className="btn teal" onClick={() => setDone(true)}>{done ? 'Booked ✓' : 'Confirm booking'}</button>
-              </div>
+              {step === 2 && (
+                <div className="pane" key="p2">
+                  <h4>Check the details</h4>
+                  <div className="review">
+                    <div><small>Patient (sample)</small><b>Ritika Patnaik</b><span>+91 98•••• 4210</span></div>
+                    <div><small>Appointment</small><b>{d0.full} · {slot}</b><span>{mode === 'Video' ? 'Video consultation' : `Clinic visit · ${doc.area}`}</span></div>
+                    <div><small>Total payable at visit</small><b>₹{doc.fee}</b><span>Free cancellation up to 4 hours before</span></div>
+                  </div>
+                  <div className="pane-foot"><button className="btn ghost" onClick={() => setStep(1)}>Back</button><button className="btn" onClick={confirm}>Confirm booking <ArrowRight size={17} className="arr" /></button></div>
+                </div>
+              )}
+
+              {step === 3 && (
+                <div className="pane done-pane" key="p3">
+                  <svg className="tick" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" /><path d="M8 70 C 30 40, 40 90, 50 78 L 84 44" /></svg>
+                  <h4>You’re all set!</h4>
+                  <p>Your appointment with <b>{doc.name}</b> is confirmed for <b>{d0.full} · {slot} IST</b>, {mode === 'Video' ? 'video consultation' : 'clinic visit'}, ₹{doc.fee}.</p>
+                  <p className="ref">Booking reference HC-24{doc.id.slice(0, 2).toUpperCase()}-1130 · illustrative</p>
+                  <div className="pane-foot"><button className="btn ghost" onClick={() => { setStep(1); setSlot(null) }}>Book another</button><a className="btn" href="#manage">View appointment details</a></div>
+                </div>
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      <section id="video" className="wrap video">
-        <div className="video-l">
-          <h2>Can't visit? Consult on video.</h2>
-          <p>Talk to a doctor from home in a private, secure call. Prescriptions and notes arrive in your HealthCall account right after.</p>
-          <ul>{['No waiting room', 'Digital prescription', 'Follow-up chat for 3 days'].map((t) => <li key={t}><Icon d="M20 6L9 17l-5-5" size={18} />{t}</li>)}</ul>
-        </div>
-        <div className="call">
-          <div className="call-top"><span>Video consult · {doc.name}</span><span>12:04</span></div>
-          <div className="call-face"><svg width="90" height="90" viewBox="0 0 90 90" aria-hidden="true"><circle cx="45" cy="45" r="44" fill="#1B4A52" /><circle cx="45" cy="36" r="14" fill="#5FC4B8" /><path d="M18 76c4-16 16-22 27-22s23 6 27 22" fill="#5FC4B8" /></svg></div>
-          <div className="call-btns"><span /><span className="red" /><span /></div>
+      {/* VIDEO */}
+      <section id="video" className="video">
+        <div className="wrap video-in">
+          <div className="video-copy" data-reveal>
+            <h2>Care that comes to you.</h2>
+            <p>Speak to a doctor from the comfort of your home. Choose an available appointment and join your consultation online.</p>
+            <ul>{['Choose a convenient time.', 'Join from a phone or computer.', 'Access visit information in one place.'].map((t) => <li key={t}><Check size={18} />{t}</li>)}</ul>
+            <button className="btn light" onClick={() => { setMode('Video'); setSpec('all'); goDoctors() }}>Find a video consultation <ArrowRight size={17} className="arr" /></button>
+          </div>
+          <div className="video-art" data-reveal><img src={art('video')} alt="A woman on her sofa speaking with a doctor on a laptop video call" loading="lazy" /></div>
         </div>
       </section>
 
-      <footer id="footer" className="wrap foot">
-        <b>HealthCall</b>
-        <span>Emergency? Call 108 · Not for medical emergencies</span>
-        <span>A concept by Purnananda Mishra · fictional service</span>
+      {/* HOW */}
+      <section className="wrap how">
+        <h2 data-reveal>From “I need a doctor”<br /><em>to “I’m booked.”</em></h2>
+        <div className="how-row" data-reveal>
+          <Thread className="how-thread" d="M40 120 C 220 10, 330 230, 550 120 S 880 10, 1060 120" />
+          {[['step-find', 'Find your doctor', 'Search by specialty, city or doctor name.'], ['step-choose', 'Choose your time', 'Compare available appointments and fees.'], ['step-booked', 'You’re booked', 'Get your confirmation and appointment details.']].map(([img, t, s], i) => (
+            <div key={t} className="how-step" style={{ '--d': 150 + i * 200 + 'ms' }}><img src={art(img)} alt="" loading="lazy" /><h3>{t}</h3><p>{s}</p></div>
+          ))}
+        </div>
+      </section>
+
+      {/* PACKAGES */}
+      <section className="wrap pkgs">
+        <div className="sec-head" data-reveal><h2>Make time for your health.</h2><p>Consultation packages designed around everyday healthcare needs.</p></div>
+        <div className="pkg-row">
+          {[['pkg-wellness', 'Everyday wellness', 'A general health consultation and a discussion of your health concerns.', 499, '#F5DED2'], ['pkg-continuity', 'Care continuity', 'An initial consultation and one scheduled follow-up.', 899, '#E3F3F1']].map(([img, t, s, p, bg], i) => (
+            <article key={t} className="pkg" style={{ background: bg, '--d': i * 100 + 'ms' }} data-reveal>
+              <div><h3>{t}</h3><p>{s}</p><div className="pkg-p">₹{p}<small>Illustrative package price</small></div><a href="#faq" className="link">View inclusions <ArrowRight size={16} className="arr" /></a></div>
+              <img src={art(img)} alt="" loading="lazy" />
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* STORIES */}
+      <section className="wrap stories">
+        <div className="sec-head" data-reveal><h2>Little moments of reassurance.</h2><p className="tag">Illustrative patient stories · portfolio demo</p></div>
+        <div className="story-grid">
+          <figure className="story big" data-reveal>
+            <img src={art('face-swati')} alt="" loading="lazy" />
+            <div><blockquote>“I could see the appointment time and the cost before booking. It made everything feel a little less stressful.”</blockquote><figcaption>Priya M. · Illustrative patient, Bhubaneswar</figcaption></div>
+          </figure>
+          <div className="story-col">
+            <figure className="story" data-reveal style={{ '--d': '100ms' }}><img src={art('face-amit')} alt="" loading="lazy" /><div><blockquote>“Booking an appointment for my father was simple.”</blockquote><figcaption>Amit S. · Illustrative</figcaption></div></figure>
+            <figure className="story" data-reveal style={{ '--d': '200ms' }}><img src={art('face-pallavi')} alt="" loading="lazy" /><div><blockquote>“I could choose a time without making several phone calls.”</blockquote><figcaption>Pallavi M. · Illustrative</figcaption></div></figure>
+          </div>
+        </div>
+      </section>
+
+      {/* REMINDERS */}
+      <section id="manage" className="remind">
+        <div className="wrap remind-in">
+          <div data-reveal>
+            <h2>One less thing to remember.</h2>
+            <p>Stay on top of your appointments with helpful reminders and easy access to your booking details.</p>
+            <ul className="feat">{[[Bell, 'Appointment reminders'], [ListChecks, 'Manage bookings'], [CalendarPlus, 'Add visits to your calendar']].map(([I, t]) => <li key={t}><I size={20} />{t}</li>)}</ul>
+            <a href="#doctors" className="btn">Manage appointments <ArrowRight size={17} className="arr" /></a>
+          </div>
+          <div className="phone-art" data-reveal>
+            <div className="phone-wrap">
+            <img src={art('phone-hand')} alt="" loading="lazy" />
+            <div className="pscreen" aria-label="Phone preview of your upcoming appointment">
+              <div className="ps-brand"><Logo /><span>HealthCall</span></div>
+              <small>Upcoming appointment</small>
+              <div className="ps-card" key={doc.id + (slot || '') + mode}>
+                <img src={doc.img} alt="" />
+                <b>{doc.name}</b>
+                <span>{d0.w} {d0.d} Dec · {slot || '11:30 AM'}</span>
+                <span>{mode === 'Video' ? 'Video consultation' : 'Clinic visit · ' + doc.area}</span>
+                <em><Check size={12} /> Reminder enabled</em>
+              </div>
+              <span className="ps-btn">View appointment</span>
+            </div>
+            </div>
+            <div className="notif"><Bell size={18} /><div><small>Your appointment · Tomorrow</small><b>{doc.name}</b><span>{slot || '11:30 AM'} · {mode === 'Video' ? 'Video' : 'Clinic'}</span><em><Check size={13} /> Reminder enabled</em></div></div>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section id="faq" className="wrap faq">
+        <div data-reveal><h2>A few things you might want to know.</h2><p>Still unsure? Our help centre has more answers.</p></div>
+        <div className="acc" data-reveal>
+          {FAQ.map(([q, a], i) => (
+            <div key={q} className={'acc-i' + (openFaq === i ? ' open' : '')}>
+              <h3><button aria-expanded={openFaq === i} aria-controls={'faq' + i} id={'faqb' + i} onClick={() => setOpenFaq(openFaq === i ? -1 : i)}>{q}<ChevronDown size={20} /></button></h3>
+              <div className="acc-p" id={'faq' + i} role="region" aria-labelledby={'faqb' + i}><div><p>{a}</p></div></div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* CTA + FOOTER */}
+      <section className="cta" data-reveal>
+        <img src={art('cta-temple')} alt="" loading="lazy" />
+        <div className="cta-copy"><h2>Your next step towards better care.</h2><p>Find the right doctor and book a time that works for you.</p><a href="#doctors" className="btn">Find a doctor <ArrowRight size={17} className="arr" /></a></div>
+      </section>
+      <footer className="foot">
+        <div className="wrap foot-in">
+          <div className="foot-brand"><span className="brand light"><Logo /><span>HealthCall</span></span><p>Trusted healthcare booking for real life in India.</p></div>
+          {[['Explore', ['Find doctors', 'Specialties', 'Video consultations', 'Health packages']], ['Support', ['Help centre', 'Manage appointments', 'Cancellation policy', 'Contact']], ['About', ['About HealthCall', 'For clinics', 'Privacy policy', 'Terms of use']]].map(([h, ls]) => (
+            <div key={h}><h4>{h}</h4>{ls.map((l) => <a key={l} href="#">{l}</a>)}</div>
+          ))}
+          <div className="sos" role="note"><Phone size={22} /><div><b>Medical emergency?</b><span>HealthCall is not an emergency service.</span><a className="sos-num" href="tel:112">Call 112</a><span>for emergency assistance in India.</span></div></div>
+        </div>
+        <p className="wrap copy">© 2026 HealthCall. A fictional healthcare portfolio concept by Purnananda Mishra. No actual medical services or appointments are provided.</p>
       </footer>
     </div>
   )
